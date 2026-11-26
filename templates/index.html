@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Median Scoreboard — Two-Heap Real-Time Analytics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <div class="ambient-bg" aria-hidden="true">
+        <div class="glow glow-top"></div>
+        <div class="glow glow-bottom"></div>
+    </div>
+
+    <div class="app-shell">
+        <!-- Header -->
+        <header class="top-header glass-card">
+            <div class="brand-group">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="app-title">LIVE MEDIAN SCOREBOARD</h1>
+                    <p class="app-subtitle">Real-Time Score Analytics &bull; Problem Statement 07</p>
+                </div>
+            </div>
+
+            <div class="header-badges">
+                <span id="replay-status-pill" class="status-pill status-idle">
+                    <span class="status-dot"></span>
+                    <span id="replay-status-text">LIVE READY</span>
+                </span>
+                <span class="algo-badge">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+                        <polyline points="2 17 12 22 22 17"></polyline>
+                        <polyline points="2 12 12 17 22 12"></polyline>
+                    </svg>
+                    TWO HEAP APPROACH
+                </span>
+            </div>
+        </header>
+
+        <!-- Statistics Cards -->
+        <section class="stats-grid" aria-label="Live Scoreboard Statistics">
+            <article class="stat-card glass-card">
+                <div class="stat-header">
+                    <span class="stat-label">Total Scores</span>
+                    <span class="stat-tag">COUNT</span>
+                </div>
+                <div id="stat-total-scores" class="stat-value mono">0</div>
+                <div class="stat-foot">Streamed 32-bit signed integers</div>
+            </article>
+
+            <article class="stat-card glass-card stat-card-featured">
+                <div class="stat-header">
+                    <span class="stat-label">Current Median</span>
+                    <span class="stat-tag tag-accent">O(1) LOOKUP</span>
+                </div>
+                <div id="stat-current-median" class="stat-value mono accent-text">—</div>
+                <div id="stat-median-note" class="stat-foot">Awaiting first score</div>
+            </article>
+
+            <article class="stat-card glass-card">
+                <div class="stat-header">
+                    <span class="stat-label">Latest Score</span>
+                    <span class="stat-tag">LAST IN</span>
+                </div>
+                <div id="stat-latest-score" class="stat-value mono">—</div>
+                <div class="stat-foot">Most recent valid insertion</div>
+            </article>
+
+            <article class="stat-card glass-card">
+                <div class="stat-header">
+                    <span class="stat-label">Heap Balance</span>
+                    <span class="stat-tag">|Δ| &le; 1</span>
+                </div>
+                <div class="heap-balance-values mono">
+                    <span>L: <strong id="stat-lower-size">0</strong></span>
+                    <span class="divider">/</span>
+                    <span>U: <strong id="stat-upper-size">0</strong></span>
+                </div>
+                <div class="balance-bar-track" aria-hidden="true">
+                    <div id="balance-bar-lower" class="balance-bar-lower" style="width: 50%"></div>
+                </div>
+                <div id="stat-heap-peaks" class="stat-foot mono">Max(L): — &bull; Min(U): —</div>
+            </article>
+        </section>
+
+        <!-- Main Controls Section -->
+        <section class="controls-grid" aria-label="Score Input and Replay Controls">
+            <!-- Manual Score Insertion + Clear All -->
+            <div class="panel glass-card">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Score Entry</h2>
+                        <p class="panel-desc">Insert signed 32-bit integers (-2,147,483,648 to 2,147,483,647)</p>
+                    </div>
+                    <button id="clear-all-btn" type="button" class="btn btn-danger">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="3 6 5 6 21 6"></polyline>
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                            <path d="M10 11v6"></path>
+                            <path d="M14 11v6"></path>
+                        </svg>
+                        Clear All
+                    </button>
+                </div>
+
+                <form id="add-score-form" class="score-form" novalidate>
+                    <div class="input-wrapper">
+                        <input
+                            id="score-input"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="off"
+                            placeholder="Enter signed integer (e.g. -42, 0, 2147483647)"
+                            aria-label="Enter signed integer score"
+                        >
+                        <button id="add-score-btn" type="submit" class="btn btn-primary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                <line x1="12" y1="5" x2="12" y2="19"></line>
+                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                            </svg>
+                            Add Score
+                        </button>
+                    </div>
+                    <div id="input-feedback" class="feedback-msg" role="status" aria-live="polite"></div>
+                </form>
+
+                <div class="quick-samples">
+                    <span class="quick-label">Quick Edge Values:</span>
+                    <button type="button" class="chip-btn" data-quick-score="-2147483648">INT32 MIN</button>
+                    <button type="button" class="chip-btn" data-quick-score="-100">-100</button>
+                    <button type="button" class="chip-btn" data-quick-score="0">0</button>
+                    <button type="button" class="chip-btn" data-quick-score="42">42</button>
+                    <button type="button" class="chip-btn" data-quick-score="2147483647">INT32 MAX</button>
+                </div>
+            </div>
+
+            <!-- Replay & Demonstration Mode -->
+            <div class="panel glass-card">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Sequential Replay Mode</h2>
+                        <p class="panel-desc">Upload .txt or .csv score streams (supports up to 100,000+ scores)</p>
+                    </div>
+                    <button id="sample-replay-btn" type="button" class="btn btn-secondary">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                        </svg>
+                        Load &amp; Replay Sample
+                    </button>
+                </div>
+
+                <div class="replay-upload-row">
+                    <label for="replay-file-input" class="file-dropzone" id="file-dropzone">
+                        <input id="replay-file-input" type="file" accept=".txt,.csv">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="17 8 12 3 7 8"></polyline>
+                            <line x1="12" y1="3" x2="12" y2="15"></line>
+                        </svg>
+                        <span id="selected-file-label">Choose .txt or .csv file to replay...</span>
+                    </label>
+                    <button id="start-file-replay-btn" type="button" class="btn btn-primary" disabled>
+                        Start Replay
+                    </button>
+                </div>
+
+                <div class="replay-controls-row">
+                    <div class="speed-control">
+                        <label for="replay-speed-select">Speed:</label>
+                        <select id="replay-speed-select">
+                            <option value="0.5x">0.5x (1 / 1.2s)</option>
+                            <option value="1x" selected>1x (1 / 500ms)</option>
+                            <option value="2x">2x (1 / 250ms)</option>
+                            <option value="5x">5x (1 / 100ms)</option>
+                            <option value="25x">Fast (10 / 80ms)</option>
+                            <option value="200x">Ultra (250 / 50ms)</option>
+                            <option value="turbo">Turbo (2,500 / tick)</option>
+                        </select>
+                    </div>
+
+                    <div class="playback-buttons">
+                        <button id="replay-pause-btn" type="button" class="btn btn-ghost" disabled>Pause</button>
+                        <button id="replay-resume-btn" type="button" class="btn btn-ghost" disabled>Resume</button>
+                        <button id="replay-stop-btn" type="button" class="btn btn-ghost-danger" disabled>Stop</button>
+                    </div>
+                </div>
+
+                <div class="replay-progress-wrap">
+                    <div class="progress-meta">
+                        <span id="replay-progress-label">No active replay</span>
+                        <span id="replay-progress-pct" class="mono">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div id="replay-progress-fill" class="progress-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Visualization Section -->
+        <section class="viz-grid" aria-label="Running Median Chart and History Table">
+            <!-- Running Median Graph -->
+            <div class="panel glass-card chart-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Running Median Trajectory</h2>
+                        <p class="panel-desc">Dynamic Chart.js curve tracking median evolution per score insertion</p>
+                    </div>
+                    <span id="chart-points-badge" class="mini-badge mono">0 pts</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="median-chart"></canvas>
+                </div>
+            </div>
+
+            <!-- Score History Table -->
+            <div class="panel glass-card table-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Score History</h2>
+                        <p class="panel-desc">Every insertion &amp; exact O(1) median snapshot</p>
+                    </div>
+                    <div class="table-actions">
+                        <button id="history-order-btn" type="button" class="mini-btn" title="Toggle sort order">
+                            Newest First
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-scroll">
+                    <table class="history-table">
+                        <thead>
+                            <tr>
+                                <th>Insertion #</th>
+                                <th>Score Entered</th>
+                                <th>Running Median</th>
+                            </tr>
+                        </thead>
+                        <tbody id="history-table-body">
+                            <tr class="empty-row">
+                                <td colspan="3">No scores recorded yet. Add a score or run a replay.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="table-pagination">
+                    <button id="prev-page-btn" type="button" class="mini-btn" disabled>&larr; Prev</button>
+                    <span id="page-indicator" class="mono">Page 1 / 1</span>
+                    <button id="next-page-btn" type="button" class="mini-btn" disabled>Next &rarr;</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Algorithm Information & Performance Benchmark -->
+        <section class="info-grid" aria-label="Algorithm Details and Benchmark">
+            <div class="panel glass-card">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Two-Heap Architecture</h2>
+                        <p class="panel-desc">How real-time median maintenance works under the hood</p>
+                    </div>
+                </div>
+
+                <p class="algo-explanation">
+                    Scores are partitioned across two manually implemented binary heaps:
+                    <strong>Max Heap (<code>lower_half</code>)</strong> stores the smaller half using negated values,
+                    while <strong>Min Heap (<code>upper_half</code>)</strong> stores the larger half.
+                    Rebalancing keeps <code>|lower - upper| &le; 1</code> and ensures
+                    <code>max(lower_half) &le; min(upper_half)</code>, allowing instant median reads from the heap roots.
+                </p>
+
+                <div class="heap-live-boxes">
+                    <div class="heap-box">
+                        <span class="heap-box-title">Max Heap (<code>lower_half</code>)</span>
+                        <span class="heap-box-metric mono">Size: <strong id="algo-lower-size">0</strong></span>
+                        <span class="heap-box-sub mono">Peak (Max): <span id="algo-lower-top">—</span></span>
+                    </div>
+                    <div class="heap-box">
+                        <span class="heap-box-title">Min Heap (<code>upper_half</code>)</span>
+                        <span class="heap-box-metric mono">Size: <strong id="algo-upper-size">0</strong></span>
+                        <span class="heap-box-sub mono">Peak (Min): <span id="algo-upper-top">—</span></span>
+                    </div>
+                </div>
+
+                <div class="complexity-row">
+                    <div class="complexity-pill">
+                        <span class="comp-key">Insertion</span>
+                        <span class="comp-val mono">O(log n)</span>
+                    </div>
+                    <div class="complexity-pill">
+                        <span class="comp-key">Median Retrieval</span>
+                        <span class="comp-val mono">O(1)</span>
+                    </div>
+                    <div class="complexity-pill">
+                        <span class="comp-key">Space</span>
+                        <span class="comp-val mono">O(n)</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Benchmark -->
+            <div class="panel glass-card">
+                <div class="panel-header">
+                    <div>
+                        <h2 class="panel-title">Performance Benchmark</h2>
+                        <p class="panel-desc">Two-Heap O(n log n) vs Repeated Sorting O(n&sup2; log n) baseline</p>
+                    </div>
+                    <div class="benchmark-controls">
+                        <select id="benchmark-size-select" aria-label="Benchmark score count">
+                            <option value="1000">1,000 scores</option>
+                            <option value="2500">2,500 scores</option>
+                            <option value="5000" selected>5,000 scores</option>
+                            <option value="10000">10,000 scores</option>
+                        </select>
+                        <button id="run-benchmark-btn" type="button" class="btn btn-secondary">
+                            Run Benchmark
+                        </button>
+                    </div>
+                </div>
+
+                <div class="benchmark-metrics">
+                    <div class="bench-stat">
+                        <span class="bench-label">Two Heap Time</span>
+                        <span id="bench-heap-time" class="bench-val mono accent-text">—</span>
+                    </div>
+                    <div class="bench-stat">
+                        <span class="bench-label">Repeated Sorting Time</span>
+                        <span id="bench-sort-time" class="bench-val mono">—</span>
+                    </div>
+                    <div class="bench-stat">
+                        <span class="bench-label">Processed Scores</span>
+                        <span id="bench-total-scores" class="bench-val mono">—</span>
+                    </div>
+                </div>
+
+                <div id="bench-summary-banner" class="bench-banner">
+                    Click <strong>Run Benchmark</strong> to execute a live Python comparison on identical random scores.
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Clear All Confirmation Modal -->
+    <div id="clear-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title">
+        <div class="modal-card glass-card">
+            <div class="modal-icon-warn" aria-hidden="true">!</div>
+            <h3 id="clear-modal-title" class="modal-title">Clear All Scoreboard Data?</h3>
+            <p class="modal-body">
+                This will stop any ongoing replay, clear both heaps in Python, reset total score count,
+                latest score, median, history table, and the running median chart back to zero.
+            </p>
+            <div class="modal-actions">
+                <button id="cancel-clear-btn" type="button" class="btn btn-ghost">Cancel</button>
+                <button id="confirm-clear-btn" type="button" class="btn btn-danger">Yes, Clear Everything</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

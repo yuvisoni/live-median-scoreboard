@@ -1,0 +1,9 @@
+# Exclude tests, caches, local env files, and git metadata from Vercel bundle
+.git
+.gitignore
+.env
+.env.*
+.pytest_cache
+__pycache__
+tests
+*.pyc
